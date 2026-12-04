@@ -5,4 +5,5 @@ pillow==12.2.0
 typing-extensions==4.15.0
 cryptography==46.0.7
 Cython==3.1.4
+setuptools==82.0.1
 passlib==1.7.4

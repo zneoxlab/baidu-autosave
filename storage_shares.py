@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+import json
 import os
+import re
 
 from env_utils import read_positive_int_env
 from storage_metrics import emit_storage_metric
@@ -18,6 +20,41 @@ _DEFAULT_SHARED_DIR_PAGE_SIZE = read_positive_int_env("TRANSFERSHARE_SHARED_PAGE
 _DEFAULT_SHARED_DIR_PAGE_PROBE_ON_SHORT = (
     read_positive_int_env("TRANSFERSHARE_SHARED_PAGE_PROBE_ON_SHORT", 0) >= 1
 )
+
+
+_LEGACY_SHARE_DATA = re.compile(r"\b(?:yunData\.setData|locals\.mset)\(\s*(?=\{)")
+_SCRIPT_BLOCK = re.compile(r"<script\b[^>]*>(.*?)</script\s*>", re.IGNORECASE | re.DOTALL)
+
+
+def parse_share_page(html):
+    """Extract share data from the legacy and current page formats."""
+    decoder = json.JSONDecoder()
+    legacy = _LEGACY_SHARE_DATA.search(html)
+    if legacy:
+        data, _ = decoder.raw_decode(html, legacy.end())
+        return data
+
+    # The current page builds window.yunData from a JSON object embedded in a script.
+    for block in _SCRIPT_BLOCK.finditer(html):
+        script = block.group(1)
+        file_list = script.rfind('"file_list"')
+        if file_list == -1 or '"shareid"' not in script:
+            continue
+
+        for candidate in reversed(list(re.finditer(r"\{", script[:file_list]))):
+            try:
+                data, _ = decoder.raw_decode(script, candidate.start())
+            except json.JSONDecodeError:
+                continue
+            if (
+                (data.get("share_uk") or data.get("uk"))
+                and isinstance(data.get("shareid"), (int, str))
+                and isinstance(data.get("bdstoken"), str)
+                and isinstance(data.get("file_list"), (list, dict))
+            ):
+                return data
+
+    raise ValueError("分享页未返回可识别的文件数据")
 
 
 class SharedPathService:

@@ -1,13 +1,49 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 from storage_loader import ShareLoader
 from storage_progress import ProgressReporter
+from storage_shares import parse_share_page
 from utils import mask_share_url
+
+
+class SharePageTest(unittest.TestCase):
+    def setUp(self):
+        self.share = {
+            "share_uk": "123",
+            "shareid": 456,
+            "bdstoken": "test-token",
+            "file_list": [{"server_filename": "notes);.txt", "fs_id": 789}],
+        }
+
+    def test_parses_legacy_page_formats(self):
+        data = json.dumps(self.share, indent=2)
+        for loader in ("yunData.setData", "locals.mset"):
+            with self.subTest(loader=loader):
+                self.assertEqual(
+                    self.share, parse_share_page(f"<script>{loader}({data});</script>")
+                )
+
+    def test_parses_current_page_json_without_evaluating_javascript(self):
+        data = json.dumps(self.share)
+        html = (
+            '<script>const unrelated = {"file_list": []};</script>'
+            f"<script>const data = wrap({data});</script>"
+            "<script>window.yunData = { share_uk: data.share_uk };</script>"
+        )
+
+        self.assertEqual(self.share, parse_share_page(html))
+
+    def test_rejects_page_without_share_data(self):
+        html = '<script>const data = {"shareid": 456, "file_list": []};</script>'
+
+        with self.assertRaisesRegex(ValueError, "分享页未返回可识别的文件数据"):
+            parse_share_page(html)
 
 
 class ShareLoaderTest(unittest.TestCase):

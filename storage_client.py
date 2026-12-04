@@ -15,8 +15,6 @@ _VENDOR_BAIDUPCS_PATH = Path(__file__).resolve().parent / "vendor" / "BaiduPCS-P
 if _VENDOR_BAIDUPCS_PATH.exists():
     sys.path.insert(0, str(_VENDOR_BAIDUPCS_PATH))
 
-from baidupcs_py.baidupcs import BaiduPCSApi
-
 from env_utils import read_non_negative_int_env, read_positive_int_env
 from storage_errors import classify_storage_error
 from utils import mask_sensitive
@@ -49,10 +47,16 @@ DEFAULT_PCS_POOL_FANOUT = 4
 DEFAULT_PCS_POOL_GA_OFFSET = 8
 
 
+def _create_baidu_pcs_client(*, cookies):
+    from storage_pcs import SharePageBaiduPCSApi
+
+    return SharePageBaiduPCSApi(cookies=cookies)
+
+
 class BaiduClientAdapter:
     # 类属性 hook：测试可通过 `patch.object(BaiduClientAdapter, "_pcs_factory", ...)`
     # 注入 fake，避免依赖真实 BaiduPCSApi 行为。
-    _pcs_factory = staticmethod(BaiduPCSApi)
+    _pcs_factory = staticmethod(_create_baidu_pcs_client)
 
     # session_pool_info 的初始值；用 classmethod 复制以避免共享可变默认。
     @staticmethod
